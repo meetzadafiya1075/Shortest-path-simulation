@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shortest Path Algorithm Simulator</title>
+<style>
+body {
+  font-family: "Poppins", sans-serif;
+  background: radial-gradient(circle at top, #0a0a0a 40%, #1a1a1a);
+  margin: 0;
+  text-align: center;
+  color: #eee;
+}
+
+h1 {
+  background-color: #111;
+  color: #00ffcc;
+  padding: 15px;
+  margin: 0;
+  letter-spacing: 1px;
+  text-shadow: 0 0 10px #00ffcc;
+}
+
+.container {
+  margin: 30px auto;
+  width: 90%;
+  max-width: 850px;
+  background: #1e1e1e;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 0 25px rgba(0,255,200,0.1);
+  transition: 0.3s ease;
+}
+
+input, select, button {
+  padding: 10px;
+  margin: 5px;
+  border-radius: 8px;
+  border: 1px solid #444;
+  font-size: 15px;
+  background: #2b2b2b;
+  color: #eee;
+  outline: none;
+}
+
+input::placeholder {
+  color: #888;
+}
+
+select:focus, input:focus {
+  border-color: #00ffcc;
+  box-shadow: 0 0 10px #00ffcc55;
+}
+
+button {
+  background: linear-gradient(135deg, #00ffcc, #00b894);
+  color: #111;
+  border: none;
+  cursor: pointer;
+  font-weight: bold;
+  transition: 0.2s ease;
+}
+
+button:hover {
+  background: linear-gradient(135deg, #00b894, #00ffcc);
+  transform: scale(1.05);
+}
+
+canvas {
+  margin-top: 20px;
+  border-radius: 12px;
+  border: 2px solid #00ffcc55;
+  background: #0f0f0f;
+  box-shadow: 0 0 15px rgba(0,255,200,0.15);
+}
+
+#output {
+  margin-top: 20px;
+  font-weight: bold;
+  color: #00ffcc;
+  text-shadow: 0 0 5px #00ffcc;
+  letter-spacing: 0.5px;
+}
+
+label {
+  color: #aaa;
+}
+
+.container:hover {
+  box-shadow: 0 0 35px rgba(0,255,200,0.25);
+}
+</style>
+</head>
+<body>
+
+<h1>Shortest Path Algorithm Simulator</h1>
+
+<div class="container">
+  <div>
+    <input id="nodeName" placeholder="Enter Node (e.g. A)" maxlength="1">
+    <button onclick="addNode()">Add Node</button>
+  </div>
+
+  <div>
+    <select id="fromNode"></select>
+    <select id="toNode"></select>
+    <input type="number" id="distance" placeholder="Distance">
+    <button onclick="addEdge()">Add Edge</button>
+  </div>
+
+  <div>
+    <label>Algorithm:</label>
+    <select id="algo">
+      <option value="dijkstra">Dijkstra</option>
+      <option value="bellman">Bellman-Ford</option>
+      <option value="floyd">Floyd-Warshall</option>
+    </select>
+    <select id="startNode"></select>
+    <select id="endNode"></select>
+    <button onclick="simulate()">Simulate</button>
+  </div>
+
+  <canvas id="graphCanvas" width="700" height="400"></canvas>
+  <div id="output"></div>
+</div>
+
+<script>
+const canvas = document.getElementById("graphCanvas");
+const ctx = canvas.getContext("2d");
+let graph = {};
+let positions = {};
+
+// Auto layout nodes in a circular pattern
+function arrangeNodesInCircle() {
+  const nodes = Object.keys(graph);
+  const centerX = canvas.width / 2;
+  const centerY = canvas.height / 2;
+  const radius = 150;
+  const angleStep = (2 * Math.PI) / nodes.length;
+
+  nodes.forEach((node, i) => {
+    const angle = i * angleStep;
+    positions[node] = {
+      x: centerX + radius * Math.cos(angle),
+      y: centerY + radius * Math.sin(angle)
+    };
+  });
+}
+
+function addNode() {
+  const node = document.getElementById("nodeName").value.trim().toUpperCase();
+  if (!node || graph[node]) return alert("Invalid or duplicate node name!");
+  graph[node] = {};
+  arrangeNodesInCircle();
+  updateDropdowns();
+  drawGraph();
+  document.getElementById("nodeName").value = "";
+}
+
+function addEdge() {
+  const from = document.getElementById("fromNode").value;
+  const to = document.getElementById("toNode").value;
+  const dist = parseInt(document.getElementById("distance").value);
+  if (!from || !to || !dist || from === to) return alert("Invalid edge!");
+  graph[from][to] = dist;
+  graph[to][from] = dist;
+  drawGraph();
+  document.getElementById("distance").value = "";
+}
+
+function updateDropdowns() {
+  const nodes = Object.keys(graph);
+  const selects = ["fromNode", "toNode", "startNode", "endNode"];
+  selects.forEach(id => {
+    const s = document.getElementById(id);
+    s.innerHTML = nodes.map(n => `<option value="${n}">${n}</option>`).join("");
+  });
+}
+
+function drawGraph(path = []) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Draw edges
+  ctx.font = "14px Poppins";
+  for (let n in graph) {
+    for (let nb in graph[n]) {
+      if (n < nb) {
+        ctx.beginPath();
+        ctx.moveTo(positions[n].x, positions[n].y);
+        ctx.lineTo(positions[nb].x, positions[nb].y);
+        ctx.strokeStyle = "#555";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const midX = (positions[n].x + positions[nb].x) / 2;
+        const midY = (positions[n].y + positions[nb].y) / 2;
+        ctx.fillStyle = "#00ffcc";
+        ctx.fillText(graph[n][nb], midX, midY);
+      }
+    }
+  }
+
+  // Highlight shortest path
+  if (path.length > 1) {
+    ctx.strokeStyle = "#ff0055";
+    ctx.lineWidth = 4;
+    for (let i = 0; i < path.length - 1; i++) {
+      ctx.beginPath();
+      ctx.moveTo(positions[path[i]].x, positions[path[i]].y);
+      ctx.lineTo(positions[path[i + 1]].x, positions[path[i + 1]].y);
+      ctx.stroke();
+    }
+  }
+
+  // Draw nodes
+  for (let n in positions) {
+    ctx.beginPath();
+    ctx.arc(positions[n].x, positions[n].y, 22, 0, 2 * Math.PI);
+    ctx.fillStyle = path.includes(n) ? "#ff0055" : "#00ffcc";
+    ctx.fill();
+    ctx.strokeStyle = "#111";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#000";
+    ctx.font = "bold 16px Poppins";
+    ctx.fillText(n, positions[n].x - 6, positions[n].y + 5);
+  }
+}
+
+// Algorithms
+function dijkstra(start) {
+  let dist = {}, prev = {}, visited = {};
+  for (let n in graph) dist[n] = Infinity;
+  dist[start] = 0;
+  for (let i = 0; i < Object.keys(graph).length; i++) {
+    let u = Object.keys(graph).filter(n => !visited[n]).reduce((a,b)=>dist[a]<dist[b]?a:b);
+    visited[u] = true;
+    for (let v in graph[u]) {
+      let alt = dist[u] + graph[u][v];
+      if (alt < dist[v]) {
+        dist[v] = alt;
+        prev[v] = u;
+      }
+    }
+  }
+  return {dist, prev};
+}
+
+function bellmanFord(start) {
+  let dist = {}, prev = {};
+  for (let n in graph) dist[n] = Infinity;
+  dist[start] = 0;
+  const edges = [];
+  for (let u in graph)
+    for (let v in graph[u])
+      edges.push({u, v, w: graph[u][v]});
+
+  for (let i = 0; i < Object.keys(graph).length - 1; i++) {
+    for (let {u,v,w} of edges) {
+      if (dist[u] + w < dist[v]) {
+        dist[v] = dist[u] + w;
+        prev[v] = u;
+      }
+    }
+  }
+  return {dist, prev};
+}
+
+function floydWarshall() {
+  const nodes = Object.keys(graph);
+  const dist = {}, next = {};
+  for (let i of nodes) {
+    dist[i] = {};
+    next[i] = {};
+    for (let j of nodes) {
+      dist[i][j] = i === j ? 0 : (graph[i][j] || Infinity);
+      if (graph[i][j]) next[i][j] = j;
+    }
+  }
+  for (let k of nodes)
+    for (let i of nodes)
+      for (let j of nodes)
+        if (dist[i][k] + dist[k][j] < dist[i][j]) {
+          dist[i][j] = dist[i][k] + dist[k][j];
+          next[i][j] = next[i][k];
+        }
+  function getPath(i, j) {
+    if (!next[i][j]) return [];
+    let path = [i];
+    while (i !== j) {
+      i = next[i][j];
+      path.push(i);
+    }
+    return path;
+  }
+  return {dist, getPath};
+}
+
+function simulate() {
+  const algo = document.getElementById("algo").value;
+  const start = document.getElementById("startNode").value;
+  const end = document.getElementById("endNode").value;
+
+  if (!start || !end) return alert("Select start and end nodes!");
+
+  let path = [], distance = Infinity;
+
+  if (algo === "dijkstra") {
+    const {dist, prev} = dijkstra(start);
+    path = reconstruct(prev, start, end);
+    distance = dist[end];
+  } else if (algo === "bellman") {
+    const {dist, prev} = bellmanFord(start);
+    path = reconstruct(prev, start, end);
+    distance = dist[end];
+  } else if (algo === "floyd") {
+    const {dist, getPath} = floydWarshall();
+    path = getPath(start, end);
+    distance = dist[start][end];
+  }
+
+  drawGraph(path);
+  document.getElementById("output").innerHTML =
+    distance === Infinity
+      ? "No path exists!"
+      : `Algorithm: <b>${algo.toUpperCase()}</b><br>
+         Shortest Path: ${path.join(" → ")}<br>
+         Distance: ${distance}`;
+}
+
+function reconstruct(prev, start, end) {
+  const path = [];
+  for (let at = end; at; at = prev[at]) path.unshift(at);
+  return path[0] === start ? path : [];
+}
+</script>
+
+</body>
+</html>
